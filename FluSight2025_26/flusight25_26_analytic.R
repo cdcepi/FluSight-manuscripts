@@ -19,17 +19,6 @@ select = dplyr::select
 filter = dplyr::filter
 mutate = dplyr::mutate
 
-#read in model type as designated using "FluSight-manuscripts/FluSight2023_24/model_type_designation.R"
-# model_metadata <- read.csv(paste0(dashboard_r_code, "/model_types.csv")) %>% select(-methods, -model_name_pulled) %>% 
-# mutate(model_type = case_when(mechanistic == TRUE & ai_ml == TRUE & stat == TRUE ~ "mech, AI/ML, stat",
-#                               mechanistic == FALSE & ai_ml == TRUE & stat == TRUE ~ "AI/ML, stat",
-#                               mechanistic == TRUE & ai_ml == FALSE & stat == TRUE ~ "mech, stat",
-#                               mechanistic == TRUE & ai_ml == TRUE & stat == FALSE ~ "mech, AI/ML",
-#                               mechanistic == TRUE & ai_ml == FALSE & stat == FALSE ~ "mech",
-#                               mechanistic == FALSE & ai_ml == TRUE & stat == FALSE ~ "AI/ML",
-#                               mechanistic == FALSE & ai_ml == FALSE & stat == TRUE ~ "stat"))
-
-
 
 model_metadata <- read.csv(paste0(dashboard_r_code, "/model_types_2526.csv")) %>%
   mutate(model_name = paste(team_abbr, model_abbr, sep = "-")) %>% 
@@ -41,10 +30,18 @@ model_metadata <- read.csv(paste0(dashboard_r_code, "/model_types_2526.csv")) %>
          stat = case_when(model_name == "CEPH-Rtrend_fluH" ~ TRUE, 
                           model_name == "FluSight-ensemble" ~ TRUE,
                           model_name == "FluSight-lop_norm" ~ TRUE,
+                          model_name == "UMass-AR2" ~ TRUE,
                           TRUE ~ stat), 
          ai_ml = case_when(model_name == "UGA_flucast-INFLAenza" ~ TRUE, 
                            model_name == "FluSight-ensemble" ~ FALSE,
                            model_name == "FluSight-lop_norm" ~ FALSE,
+                           model_name == "Google_SAI-FluEns" ~ TRUE,
+                           model_name == "Cornell_JHU-hierarchSIR" ~ FALSE,
+                           model_name == "LosAlamos_NAU-CModel_Flu" ~ FALSE,
+                           model_name == "MOBS-GLEAM_RL_FLUH" ~ TRUE,
+                           model_name == "NIH-Flu_ARIMA" ~ FALSE,
+                           model_name == "UMass-AR2" ~ FALSE,
+                           model_name == "UMass-flusion" ~ TRUE,
                            TRUE ~ ai_ml)) %>% 
   mutate(model_type = case_when(mechanistic == TRUE & ai_ml == TRUE & stat == TRUE ~ "mech, AI/ML, stat", 
                                 mechanistic == FALSE & ai_ml == TRUE & stat == TRUE ~ "AI/ML, stat",
@@ -54,8 +51,8 @@ model_metadata <- read.csv(paste0(dashboard_r_code, "/model_types_2526.csv")) %>
                                 mechanistic == FALSE & ai_ml == TRUE & stat == FALSE ~ "AI/ML",
                                 mechanistic == FALSE & ai_ml == FALSE & stat == TRUE ~ "stat"))
 
-
-base_hub_path <- paste0("C:/Users/", Sys.info()["user"], "/Desktop/GitHub/FluSight-forecast-hub")
+#alternate full metadata loading
+#base_hub_path <- paste0("C:/Users/", Sys.info()["user"], "/Desktop/GitHub/FluSight-forecast-hub")
 # model_metadata <- hubData::load_model_metadata(
 #   base_hub_path, model_ids = NULL)
 
@@ -65,28 +62,32 @@ hub_con <- connect_hub(flusight_forecast_data)
 raw_forecasts <- hub_con %>%
   dplyr::filter(
     reference_date >= "2025-11-22", #first reference date 
-    reference_date <= "2026-05-31", #think the last will be May 20?
+    reference_date <= "2026-05-23", #last official reference_date
     !model_id %in% c(
       "FluSight-base_seasonal",  #seasonal baseline
-      #"FluSight-baseline", "FluSight-ensemble", "FluSight-lop_norm",
+      #"FluSight-baseline", "FluSight-ensemble", "FluSight-lop_norm", #included ensembles
       "FluSight-trained_mean","FluSight-trained_med", "FluSight-HJudge", "FluSight-Mean-HJudge"),   #ensembles not included
     output_type == "quantile",
     location != "78",
+    location!= "72", #exclude PR
     target =="wk inc flu hosp"
   ) %>% 
   dplyr::collect() %>%
   as_model_out_tbl()
 
-# pull raw target data 
-raw_target <-readr::read_csv("https://raw.githubusercontent.com/cdcepi/FluSight-forecast-hub/refs/heads/main/target-data/target-hospital-admissions.csv")%>% 
+# pull raw target data from 2026-07-04, approximately 6 weeks from the final forecast
+raw_target <-readr::read_csv("https://raw.githubusercontent.com/cdcepi/FluSight-forecast-hub/refs/heads/main/auxiliary-data/target-data-archive/target-hospital-admissions_2026-07-04.csv")%>% 
   mutate(date = as.Date(date)) 
 
-# Data Quality issues from these dates for Washington and Arizona
-#dates_to_remove_wa <- as.Date(c("2025-05-17", "2025-05-24", "2025-05-31", "2025-06-07"))
-#dates_to_remove_az <- as.Date(c("2025-01-18", "2025-01-25"))
 
 raw_data <- raw_forecasts %>% 
-  dplyr::filter(horizon > -1) %>% 
+  dplyr::filter(horizon > -1) %>%
+  filter(!grepl("FluSight", model_id) |
+      model_id %in% c("FluSight-ensemble", "FluSight-baseline")) %>% 
+  # Exclude CU-ensemble for 2026-05-23 only because of submission issues
+  dplyr::filter(
+    !(model_id == "CU-ensemble" &
+        reference_date == as.Date("2026-05-23"))) %>%
   dplyr::filter(output_type == "quantile") %>% 
   mutate(target_end_date = as.Date(target_end_date)) %>% 
   dplyr::left_join(
@@ -94,13 +95,7 @@ raw_data <- raw_forecasts %>%
     by = c("location", "target_end_date")
   ) %>% 
   dplyr::rename(model=model_id, quantile=output_type_id, prediction=value) %>% 
-   dplyr::mutate(quantile = as.numeric(quantile)) #%>% dplyr::filter(reference_date <= as.Date("2025-05-31")) %>% ## May 31 was the last submission date
-  # filter(reference_date != "2025-01-25") %>% ## Week of communications pause 
-  # dplyr::filter(
-  #   !(location == "53" & reference_date %in% dates_to_remove_wa),
-  #   !(location == "04" & reference_date %in% dates_to_remove_az),
-  #   location != "72"  # Remove all of Puerto Rico
-  # )
+   dplyr::mutate(quantile = as.numeric(quantile))
 
 
 all_dat25 <- raw_data %>% 
@@ -135,6 +130,7 @@ include25 <- all_dat25 %>%
   distinct() %>% 
   ungroup()
 
+## Check of models who were excluded
 models_below_75 <- all_dat25 %>%
   mutate(baseline_n_forecasts = sum(!is.na(value[model == "FluSight-baseline"]))) %>% 
   group_by(model) %>% 
@@ -179,7 +175,6 @@ wis_season_by_model_25_log <- raw_scores25_log %>%
 ## joining log and non-log transformed scores 
 wis_season_by_model <- left_join(wis_season_by_model_25_log, wis_season_by_model_25, join_by("model")) ## Coverage is not log-transformed, rel wis is. 
 
-
 ## this starts creation of output for table 1
 inc.rankings_all25 <- include25 %>%
   left_join(wis_season_by_model, by="model")
@@ -190,8 +185,17 @@ WIS_all25 <- raw_scores25_log %>% summarise_scores(na.rm = TRUE) %>%
 
 dat_25 <- dat_for_scores25 %>% select(-c(logvalue, logreport)) %>% 
   pivot_wider(names_from = c(type, quantile), values_from=c(prediction, true_value)) %>% 
-  select(target, model, forecast_date, location, date, prediction_quantile_0.025, prediction_quantile_0.25, 
-         prediction_quantile_0.5, prediction_quantile_0.75, prediction_quantile_0.975, true_value_quantile_0.5)
+  select(target, 
+         model, 
+         forecast_date, 
+         location, 
+         date, 
+         prediction_quantile_0.025, 
+         prediction_quantile_0.25, 
+         prediction_quantile_0.5, 
+         prediction_quantile_0.75,  
+         prediction_quantile_0.975, 
+         true_value_quantile_0.5)
 
 WIS_all25 <- merge(WIS_all25, dat_25, by = c("target", "model", "forecast_date", "location", "date")) %>% 
   rename("report" = "true_value_quantile_0.5") %>% 
@@ -413,7 +417,7 @@ inc.rankings_location <- raw_scores25_log %>%
 
 
 ## scores table for figures and coverage
-Scores_tab25 <- scores_tab_function(inc.rankings_location, inc.rankings_all25, WIS_Season25)
+#Scores_tab25 <- scores_tab_function(inc.rankings_location, inc.rankings_all25, WIS_Season25)
 
 
 inc.rankings_all_nice <- inc.rankings_all25 %>% arrange(rel_wis) 
@@ -466,8 +470,47 @@ figure2_output <- scores %>% select(model, location_name, rel_wis) %>%
   arrange(model) %>% 
   pivot_wider(id_cols = Jurisdiction, names_from = model, values_from = rel_wis) 
 
+figure2_output <- scores %>% 
+  select(model, location_name, rel_wis) %>% 
+  mutate(
+    Jurisdiction = factor(location_name, levels = location_order),
+    model = factor(model, levels = scores_order$model)
+  ) %>% 
+  arrange(Jurisdiction, model) %>% 
+  pivot_wider(
+    id_cols = Jurisdiction,
+    names_from = model,
+    values_from = rel_wis
+  )
 
-#write.csv(figure2_output, paste0(dashboard_r_code, "/figure2_data_wide.csv"), row.names = FALSE)
+###number better than baseline
+baseline_scores <- scores %>%
+  filter(model == "FluSight-baseline") %>%
+  select(location_name, baseline_rel_wis = rel_wis)
+
+better_than_baseline <- scores %>%
+  filter(model != "FluSight-baseline") %>%
+  left_join(baseline_scores, by = "location_name") %>%
+  mutate(better = rel_wis < baseline_rel_wis)
+
+better_summary <- better_than_baseline %>%
+  group_by(model) %>%
+  summarise(
+    n_jurisdictions = sum(better),
+    total_jurisdictions = n(),
+    .groups = "drop"
+  ) %>%
+  arrange(desc(n_jurisdictions))
+better_summary %>%
+  filter(n_jurisdictions == total_jurisdictions)
+better_summary %>%
+  summarise(
+    n_models = sum(n_jurisdictions == total_jurisdictions)
+  )
+
+better_summary
+
+write.csv(figure2_output, paste0(dashboard_r_code, "/figure2_data_wide.csv"), row.names = FALSE)
 
 # figure2_stats <- figure2_output %>% 
 #   group_by(model) %>% 
@@ -483,7 +526,7 @@ coverage95_states <- WIS_Season %>% filter(location_name != "National") %>%
   summarise(coverage95 = mean(coverage.95)) %>% 
   ungroup()
 
-# write.csv(result_df, paste0(dashboard_r_code, "/output_data/figure2_data.csv"), row.names = FALSE)
+ #write.csv(coverage95_states, paste0(dashboard_r_code, "/output_data/figure2_data.csv"), row.names = FALSE)
 
 coverage95_flusight <- coverage95_states %>% filter(model == "FluSight-ensemble") 
 coverage95_not_flusight <- coverage95_states %>% filter(model != "FluSight-ensemble") 
@@ -514,322 +557,6 @@ coverage_95_plt <-
 
 coverage_95_plt
 
+
 # ggsave(paste0(dashboard_r_code,"/viz/figure3_coverage95.png"), width=10, height=8, plot = coverage_95_plt)
 
-WIS_Season <- WIS_Season25 %>%
-  rename("target_end_date" = "date", "WIS" = "wis")
-
-coverage50_states <- WIS_Season %>%
-  filter(location_name != "National") %>% 
-  group_by(model, target_end_date, target) %>% 
-  summarise(coverage50 = mean(coverage.50), .groups = "drop")
-
-highlight_models <- c("FluSight-ensemble", "FluSight-baseline")#, "FluSight-lop_norm")
-
-coverage50_highlight <- coverage50_states %>%
-  filter(model %in% highlight_models)
-
-coverage50_other <- coverage50_states %>%
-  filter(!model %in% highlight_models)
-
-coverage_labels <- as_labeller(c(
-  `0 wk inc flu hosp` = "0 Week Ahead",
-  `1 wk inc flu hosp` = "1 Week Ahead", 
-  `2 wk inc flu hosp` = "2 Week Ahead",
-  `3 wk inc flu hosp` = "3 Week Ahead"
-))
-
-coverage_50_plt <-
-  ggplot() +
-  geom_line(
-    data = coverage50_other,
-    aes(
-      x = target_end_date,
-      y = coverage50,
-      group = model,
-      color = "Contributed Models"
-    ),
-    linewidth = 0.6,
-    alpha = 0.5
-  ) +
-  geom_line(
-    data = coverage50_highlight,
-    aes(
-      x = target_end_date,
-      y = coverage50,
-      group = model,
-      color = model
-    ),
-    linewidth = 1
-  ) +
-  geom_point(
-    data = coverage50_highlight,
-    aes(
-      x = target_end_date,
-      y = coverage50,
-      color = model
-    ),
-    size = 2
-  ) +
-  geom_hline(yintercept = 0.5, linetype = "dashed", color = "black", linewidth = 0.6) +
-  labs(y = "50% Coverage", x = "", color = "Model", title="50% Hospital Admissions Coverage by Model") +
-  scale_color_manual(
-    values = c(
-      "FluSight-ensemble" = "#00a599",
-      "FluSight-baseline" = "#9b007e",
-      #"FluSight-lop_norm" = "#00575b",
-      "Contributed Models" = adjustcolor("grey50", .35)
-    ),
-    breaks = c(
-      "FluSight-ensemble",
-      "FluSight-baseline",
-      #"FluSight-lop_norm",
-      "Contributed Models"
-    ),
-    drop = FALSE
-  ) +
-  theme_bw() +
-  scale_x_date(
-    breaks = seq.Date(
-      from = min(coverage50_states$target_end_date, na.rm = TRUE),
-      to = max(coverage50_states$target_end_date, na.rm = TRUE),
-      by = "2 weeks"
-    ),
-    date_labels = "%d %b"
-  ) +
-  theme(
-    axis.text.x = element_text(angle = 60, hjust = 1),
-    panel.grid = element_blank(),
-    legend.position = "right"
-  ) +
-  facet_wrap(
-    facets = vars(target),
-    labeller = coverage_labels,
-    scales = "free_x"
-  )
-
-coverage_50_plt
-
-ggsave(paste0(dashboard_r_code,"/viz/figure3_coverage50.png"), width=10, height=8, plot = coverage_50_plt)
-
-
-
-
-###95% Coverage 
-WIS_Season <- WIS_Season25 %>%
-  rename("target_end_date" = "date", "WIS" = "wis")
-
-coverage95_states <- WIS_Season %>%
-  filter(location_name != "National") %>% 
-  group_by(model, target_end_date, target) %>% 
-  summarise(coverage95 = mean(coverage.95), .groups = "drop")
-
-highlight_models <- c("FluSight-ensemble", "FluSight-baseline")#, "FluSight-lop_norm")
-
-coverage95_highlight <- coverage95_states %>%
-  filter(model %in% highlight_models)
-
-coverage95_other <- coverage95_states %>%
-  filter(!model %in% highlight_models)
-
-coverage_labels <- as_labeller(c(
-  `0 wk inc flu hosp` = "0 Week Ahead",
-  `1 wk inc flu hosp` = "1 Week Ahead", 
-  `2 wk inc flu hosp` = "2 Week Ahead",
-  `3 wk inc flu hosp` = "3 Week Ahead"
-))
-
-coverage_95_plt <-
-  ggplot() +
-  geom_line(
-    data = coverage95_other,
-    aes(
-      x = target_end_date,
-      y = coverage95,
-      group = model,
-      color = "Contributed Models"
-    ),
-    linewidth = 0.6,
-    alpha = 0.5
-  ) +
-  geom_line(
-    data = coverage95_highlight,
-    aes(
-      x = target_end_date,
-      y = coverage95,
-      group = model,
-      color = model
-    ),
-    linewidth = 1
-  ) +
-  geom_point(
-    data = coverage95_highlight,
-    aes(
-      x = target_end_date,
-      y = coverage95,
-      color = model
-    ),
-    size = 2
-  ) +
-  geom_hline(yintercept = 0.95, linetype = "dashed", color = "black", linewidth = 0.6) +
-  labs(y = "95% Coverage", x = "", color = "Model", title="95% Hospital Admissions Coverage by Model") +
-  scale_color_manual(
-    values = c(
-      "FluSight-ensemble" = "#00a599",
-      "FluSight-baseline" = "#9b007e",
-      #"FluSight-lop_norm" = "#00575b",
-      "Contributed Models" = adjustcolor("grey50", .35)
-    ),
-    breaks = c(
-      "FluSight-ensemble",
-      "FluSight-baseline",
-      #"FluSight-lop_norm",
-      "Contributed Models"
-    ),
-    drop = FALSE
-  ) +
-  theme_bw() +
-  scale_x_date(
-    breaks = seq.Date(
-      from = min(coverage95_states$target_end_date, na.rm = TRUE),
-      to = max(coverage95_states$target_end_date, na.rm = TRUE),
-      by = "2 weeks"
-    ),
-    date_labels = "%d %b"
-  ) +
-  theme(
-    axis.text.x = element_text(angle = 60, hjust = 1),
-    panel.grid = element_blank(),
-    legend.position = "right"
-  ) +
-  facet_wrap(
-    facets = vars(target),
-    labeller = coverage_labels,
-    scales = "free_x"
-  )
-
-coverage_95_plt
-
-ggsave(paste0(dashboard_r_code,"/viz/figure3_coverage95.png"), width=10, height=8, plot = coverage_95_plt)
-
-
-
-
-
-
-
-
-
-wis_season_by_model_25_log_nat <- raw_scores25_log %>%
-  filter(location == "US", model %in% include25$model) %>% 
-  summarise_scores(by = c("model", "forecast_date", "target"),relative_skill=TRUE,  baseline="FluSight-baseline", na.rm  = TRUE)%>%
-  mutate(wis=round(interval_score,2),
-         mae=round(ae_median,2),
-         rel_wis=round(scaled_rel_skill,2))%>%
-  select(model, wis,rel_wis, mae, forecast_date, target) ## Not using log coverage 
-
-WIS_all25_nat =wis_season_by_model_25_log_nat
-
-
-
-
-
-highlight_models <- c("FluSight-ensemble", "FluSight-baseline")#, "FluSight-lop_norm")
-
-wis_plot_data <- WIS_all25_nat %>%
-  mutate(
-    forecast_date = as.Date(forecast_date)
-  )
-
-wis_highlight <- wis_plot_data %>%
-  filter(model %in% highlight_models)
-
-wis_other <- wis_plot_data %>%
-  filter(!model %in% highlight_models)
-
-wis_labels <- as_labeller(c(
-  `0 wk inc flu hosp` = "0 Week Ahead",
-  `1 wk inc flu hosp` = "1 Week Ahead",
-  `2 wk inc flu hosp` = "2 Week Ahead",
-  `3 wk inc flu hosp` = "3 Week Ahead"
-))
-
-wis_plt <-
-  ggplot() +
-  geom_line(
-    data = wis_other,
-    aes(
-      x = forecast_date,
-      y = rel_wis,
-      group = model,
-      color = "Contributed Models"
-    ),
-    linewidth = 0.6,
-    alpha = 0.5
-  ) +
-  geom_line(
-    data = wis_highlight,
-    aes(
-      x = forecast_date,
-      y = rel_wis,
-      group = model,
-      color = model
-    ),
-    linewidth = 1
-  ) +
-  geom_point(
-    data = wis_highlight,
-    aes(
-      x = forecast_date,
-      y = rel_wis,
-      color = model
-    ),
-    size = 2
-  ) +
-  labs(
-    y = "Log rWIS",
-    x = "",
-    color = "Model",
-    title = "Log rWIS by Week for Hospital Admissions Forecasts"
-  ) +
-  scale_color_manual(
-    values = c(
-      "FluSight-ensemble" = "#00a599",
-      "FluSight-baseline" = "#9b007e",
-      #"FluSight-lop_norm" = "#00575b",
-      "Contributed Models" = adjustcolor("grey50", .35)
-    ),
-    breaks = c(
-      "FluSight-ensemble",
-      "FluSight-baseline",
-      #"FluSight-lop_norm",
-      "Contributed Models"
-    ),
-    drop = FALSE
-  ) +
-  coord_cartesian(ylim = c(0, 10))+
-  theme_bw() +
-  scale_x_date(
-    breaks = seq.Date(
-      from = min(wis_plot_data$forecast_date, na.rm = TRUE),
-      to = max(wis_plot_data$forecast_date, na.rm = TRUE),
-      by = "2 weeks"
-    ),
-    date_labels = "%d %b"
-  ) +
-  theme(
-    axis.text.x = element_text(angle = 60, hjust = 1),
-    panel.grid = element_blank(),
-    legend.position = "right"
-  ) +
-  facet_wrap(
-    facets = vars(target),
-    labeller = wis_labels,
-    scales = "free_x"
-  )
-
-wis_plt
-
-#ggsave(paste0("../../Desktop/figure3_wis_.png"), width=10, height=8, plot = wis_plt)
-
-ggsave(paste0(dashboard_r_code,"/viz/figure3_wis.png"), width=10, height=8, plot = wis_plt)

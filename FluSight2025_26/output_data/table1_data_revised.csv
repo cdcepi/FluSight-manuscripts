@@ -1,0 +1,42 @@
+Model,Relative WIS,50% Coverage (%),95% Coverage (%),% of Forecasts Submitted
+"Google_SAI-FluEns (ENS,  AI/ML, MECH, STAT)",0.56,51.2,93.72,98
+"OHT_JHU-nbxd (ENS,  AI/ML)",0.58,42.65,84.13,100
+"CMU-TimeSeries (ENS,  STAT)",0.58,48.19,93.78,96
+"UGA_flucast-INFLAenza (AI/ML, STAT)",0.58,48.92,89.47,93
+"UMass-flusion (ENS, AI/ML,  STAT)",0.59,34.6,81.79,96
+"NAU-vulPES (ENS,  STAT)",0.61,44.63,93.01,100
+"FluSight-ensemble (ENS,  STAT)",0.62,51.62,89.85,100
+"UVAFluX-FS_OptimWISE (ENS,  STAT)",0.62,43.9,86.81,85
+"MIGHTE-Joint (ENS,  AI/ML, STAT)",0.65,62.13,96.76,85
+"MIGHTE-Nsemble (ENS,  AI/ML, STAT)",0.65,51.34,92.57,100
+"NEU_ISI-AdaptiveEnsemble (ENS,  STAT)",0.65,35.68,75.4,93
+UGA_flucast-Scenariocast (STAT),0.65,44.9,90.61,93
+CU-ARNB_Net (AI/ML),0.73,53.8,94.24,89
+"PSI-PROF_MOA (MECH, STAT)",0.73,46.42,78.4,100
+"CU-ensemble (ENS,  MECH, AI/ML, STAT)",0.74,51.23,87.14,96
+NAU-FourCAT (STAT),0.74,43.78,95.48,96
+"PSI-PROF (MECH, STAT)",0.74,54.47,95.93,100
+UGA_flucast-Copycat (STAT),0.74,36.71,82.06,100
+NAU-epymorph (MECH),0.75,31.99,74.56,100
+"Gatech-ensemble_prob (ENS,  STAT)",0.76,49.22,82.44,95
+UGA_CEID-auto_AVG_LB (STAT),0.76,41.47,81.45,93
+MOBS-EpyStrain_Flu (MECH),0.79,37.44,76.5,91
+"MOBS-GLEAM_RL_FLUH (AI/ML, MECH)",0.79,23.45,60.31,100
+"UVAFluX-Ensemble (ENS,  AI/ML, STAT)",0.79,45.65,78.27,99
+"CEPH-Rtrend_fluH (MECH, STAT)",0.81,41.38,86.86,100
+"Gatech-ensemble_stat (ENS,  AI/ML, STAT)",0.81,51.05,81.1,100
+Cornell_JHU-hierarchSIR (MECH),0.83,38.45,83.48,100
+NEU_ISI-FluBcast (MECH),0.84,22.31,53.62,89
+UNC_IDD-InfluPaint (AI/ML),0.86,43.48,83.93,100
+"NIH-Flu_ARIMA (MECH, STAT)",0.88,24.96,68.38,89
+UMass-AR2 (STAT),0.88,44.91,81.75,99
+"UI_CompEpi-EpiGen (ENS,  AI/ML, STAT)",0.91,41.2,68.46,78
+VTSanghani-PRIME (AI/ML),0.93,52.8,73.29,84
+"UMass-trends_ensemble (ENS,  STAT)",0.98,38.85,65.63,100
+FluSight-baseline (STAT),1,41.54,85.75,100
+UM-DeepOutbreak (AI/ML),1.06,54.96,83.47,93
+LosAlamos-DoSiDo (STAT),1.09,49.2,92.56,100
+LosAlamos-ThinMint (STAT),1.1,45.82,83.88,100
+"SigSci-TSENS (ENS,  STAT)",1.11,58.19,82.45,83
+LosAlamos_NAU-CModel_Flu (MECH),1.21,17.88,42.7,100
+UGA_CEID-Walk (STAT),1.22,50.72,74.85,92
